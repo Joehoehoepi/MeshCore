@@ -1,5 +1,6 @@
 #include "../examples/simple_repeater/Sentinel.h"
 #include "../examples/simple_repeater/SenderRules.h"
+#include "../examples/simple_repeater/SentinelLog.h"
 #include <cassert>
 #include <cstdio>
 static Sentinel s;
@@ -13,6 +14,12 @@ static unsigned feed(const char* body,uint32_t now) {
 }
 int main() {
   char out[160];
+  uint8_t hash[8]={0,1,2,3,4,5,0xab,0xff};
+  int n=SentinelLog::format(out,sizeof out,123,hash,3,Sentinel::Monitor,false);
+  assert(n>0 && !strcmp(out,"SENTINEL,123,000102030405ABFF,would_block,name|campaign|\n"));
+  assert(!strcmp(SentinelLog::decision(4,Sentinel::Protect,false),"blocked"));
+  assert(!strcmp(SentinelLog::decision(4,Sentinel::Protect,true),"would_block"));
+  assert(!strcmp(SentinelLog::decision(9,Sentinel::Protect,false),"candidate"));
   assert(!feed("Erik: over Bassie en Adriaan",1));
   assert(!feed("Node42: 16 hops",2));
   assert(!feed("Node42 : 16 hops",3));

@@ -2051,3 +2051,8 @@ Ethernet support is available on RAK4631 boards with a RAK13800 (W5100S) Etherne
 `filter sentinel [stats|monitor|protect|off|clear]` applies to Public flood text. Default monitor. Requires the master filter. Protect respects global dry-run. Clear resets volatile history and counters. See [Sentinel](../sentinel/README.md).
 
 `> Sentinel <mode> filter=<on|off> dry=<0|1> names=<n> campaign=<n> echo=<n> repeat7d=<n>`
+
+ESP32 USB serial only: `sentinel log` prints up to 64 KiB of stored Sentinel
+event CSV (time, packet hash, decision, signals); `sentinel log erase` clears
+that separate file. ESP32 and nRF52 also emit the events to USB serial live.
+See [Sentinel](../sentinel/README.md) for decision meanings and limits.

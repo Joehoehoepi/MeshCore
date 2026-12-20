@@ -3,7 +3,63 @@
 #include <limits.h>
 #if defined(ESP32_PLATFORM) || defined(NRF52_PLATFORM)
 #include "Sentinel.h"
+#include "SentinelLog.h"
 static Sentinel sentinel;
+static_assert(MAX_HASH_SIZE == 8, "Sentinel log hash format");
+#if defined(ESP32_PLATFORM)
+static FILESYSTEM* sentinelLogFS = nullptr;
+static const char* const sentinelLogPath = "/sentinel_log";
+static const size_t sentinelLogLimit = 64 * 1024;
+static bool sentinelLogFull = false;
+
+void Filter::sentinelLogCommand(FILESYSTEM* fs, bool erase, char* reply) {
+  if (!fs) { strcpy(reply, "Sentinel log unavailable"); return; }
+  if (erase) {
+    if (fs->exists(sentinelLogPath) && !fs->remove(sentinelLogPath)) {
+      strcpy(reply, "Sentinel log erase failed");
+      return;
+    }
+    sentinelLogFull = false;
+    strcpy(reply, "Sentinel log erased");
+    return;
+  }
+  File f = fs->open(sentinelLogPath, "r");
+  if (f) {
+    Serial.println("event,time,packet_hash,decision,signals");
+    while (f.available()) {
+      char line[128];
+      size_t n = f.readBytesUntil('\n', line, sizeof(line)-1);
+      if (n == 0) break;
+      line[n] = 0;
+      Serial.println(line);
+    }
+    f.close();
+  }
+  strcpy(reply, sentinelLogFull ? "Sentinel log EOF (capture limit reached)" : "Sentinel log EOF");
+}
+#endif
+
+static void logSentinel(const mesh::Packet* packet, unsigned signals, uint32_t now, bool dryrun) {
+  if (!signals) return;
+  uint8_t hash[MAX_HASH_SIZE];
+  packet->calculatePacketHash(hash);
+  char line[112];
+  int n = SentinelLog::format(line, sizeof(line), now, hash, signals, sentinel.mode, dryrun);
+  if (n <= 0 || size_t(n) >= sizeof(line)) return;
+  Serial.print(line);
+#if defined(ESP32_PLATFORM)
+  if (sentinelLogFS && !sentinelLogFull) {
+    File f = sentinelLogFS->open(sentinelLogPath, "a", true);
+    if (!f) return;
+    if (f.size() + size_t(n) > sentinelLogLimit) {
+      sentinelLogFull = true;
+    } else if (f.write(reinterpret_cast<const uint8_t*>(line), size_t(n)) != size_t(n)) {
+      sentinelLogFull = true;
+    }
+    f.close();
+  }
+#endif
+}
 #endif
 
 // These are copied into the reply buffer verbatim, so each is guarded at
@@ -536,7 +592,9 @@ bool Filter::allowPacketForward(const mesh::Packet* packet) {
         if (parsed && allow_slot < 0) {
 #if defined(ESP32_PLATFORM) || defined(NRF52_PLATFORM)
           if (scanPublic && is_public && packet->isRouteFlood()) {
-            unsigned signals = sentinel.inspect(gt.sender, gt.sender_len, gt.text, gt.text_len, _rtc->getCurrentTime());
+            uint32_t received = _rtc->getCurrentTime();
+            unsigned signals = sentinel.inspect(gt.sender, gt.sender_len, gt.text, gt.text_len, received);
+            logSentinel(packet, signals, received, _prefs.dryrun);
             if (sentinel.block(signals)) return drop(packet);
           }
 #endif
@@ -2116,6 +2174,9 @@ bool Filter::isValidUTF8(const uint8_t* data, uint8_t len) {
 }
 
 bool Filter::load(FILESYSTEM* fs) {
+#if defined(ESP32_PLATFORM)
+  sentinelLogFS = fs;
+#endif
   // mix the clock into the PRNG so devices don't drop the same packets in lockstep
   _rng_state ^= (_rtc->getCurrentTime() << 1) | 1u;
   // per-boot salt for the advert limiter's probes (it forgets every origin)
