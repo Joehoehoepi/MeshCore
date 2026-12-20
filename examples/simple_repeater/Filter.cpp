@@ -1,6 +1,10 @@
 #include "Filter.h"
 
 #include <limits.h>
+#if defined(ESP32_PLATFORM) || defined(NRF52_PLATFORM)
+#include "Sentinel.h"
+static Sentinel sentinel;
+#endif
 
 // These are copied into the reply buffer verbatim, so each is guarded at
 // compile time against FILTER_REPLY_SIZE (the 160-byte remote CLI reply).
@@ -472,6 +476,10 @@ bool Filter::allowPacketForward(const mesh::Packet* packet) {
     // the age limit and sender/text rules (Public plus the watch list).
     bool want_malformed = _prefs.filter_malformed && channel_hash == PUBLIC_CHANNEL_HASH;
     bool want_rules = hasContentRules();
+#if defined(ESP32_PLATFORM) || defined(NRF52_PLATFORM)
+    const bool scanPublic = channel_hash == PUBLIC_CHANNEL_HASH && sentinel.mode != Sentinel::Disabled;
+    want_rules = want_rules || scanPublic;
+#endif
 #ifndef DMC_NO_FILTER_AGE
     bool want_age = _prefs.age_mins > 0;
 #else
@@ -526,6 +534,12 @@ bool Filter::allowPacketForward(const mesh::Packet* packet) {
         }
 #endif
         if (parsed && allow_slot < 0) {
+#if defined(ESP32_PLATFORM) || defined(NRF52_PLATFORM)
+          if (scanPublic && is_public && packet->isRouteFlood()) {
+            unsigned signals = sentinel.inspect(gt.sender, gt.sender_len, gt.text, gt.text_len, _rtc->getCurrentTime());
+            if (sentinel.block(signals)) return drop(packet);
+          }
+#endif
           uint32_t now = millis();
           uint8_t roll = nextRandom() % 100;
           int slot = FilterRules::evaluate(_prefs.sender_rules, FILTER_RULE_COUNT, now, roll, _sender_last, _cnt.sender_pass,
@@ -941,6 +955,13 @@ void Filter::handleCommand(FILESYSTEM* fs, char* command, char* reply) {
   const char* parts[6];
   int n = mesh::Utils::parseTextParts(command, parts, 6, ' ');
 
+#if defined(ESP32_PLATFORM) || defined(NRF52_PLATFORM)
+  if (n >= 2 && !strcmp(parts[1], "sentinel")) {
+    sentinel.command(n == 2 ? "stats" : n == 3 ? parts[2] : "?", reply, FILTER_REPLY_SIZE,
+                     _prefs.filter_enabled, _prefs.dryrun);
+    return;
+  }
+#endif
   if (FILTER_ANY_ABSENT && filterAbsent(parts, n, reply)) return;
 
   if (n <= 1) {

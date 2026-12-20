@@ -2045,3 +2045,9 @@ Ethernet support is available on RAK4631 boards with a RAK13800 (W5100S) Etherne
 - Connect with any TCP client (e.g. `nc`, PuTTY) to access the same CLI available over serial.
 
 ---
+
+## Sentinel (ESP32 and nRF52 repeaters)
+
+`filter sentinel [stats|monitor|protect|off|clear]` applies to Public flood text. Default monitor. Requires the master filter. Protect respects global dry-run. Clear resets volatile history and counters. See [Sentinel](../sentinel/README.md).
+
+`> Sentinel <mode> filter=<on|off> dry=<0|1> names=<n> campaign=<n> echo=<n> repeat7d=<n>`

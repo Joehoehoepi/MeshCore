@@ -1970,3 +1970,9 @@ Nothing is dropped while dry-run is on; the counters show what *would* be.
 | `Failed` | `filter channel add` with the list full or a name over 31 characters, or `remove` with no such channel; `filter path add` with the list full or the prefix already blocked, or `remove` with no such prefix; the same for `filter sender`, `filter text`, `filter watch`, `filter allow` and `filter whitelist` (`watch add Public` also fails: it is always watched; `allow add` fails for a channel that is not Public, watched or a `#name`, and `allow remove` needs the channel the exception was added with) |
 
 An unknown `filter stats` topic is not an error: it returns the list of topics.
+
+## Sentinel (ESP32 and nRF52 repeaters)
+
+`filter sentinel [stats|monitor|protect|off|clear]` applies to Public flood text. Default monitor. Requires the master filter. Protect respects global dry-run. Clear resets volatile history and counters. See [Sentinel](../sentinel/README.md).
+
+`> Sentinel <mode> filter=<on|off> dry=<0|1> names=<n> campaign=<n> echo=<n> repeat7d=<n>`
